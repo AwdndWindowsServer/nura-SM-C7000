@@ -1,0 +1,59 @@
+name: Publish recovery (img + Odin tar.md5) to release
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_name:
+        description: "artifact name (e.g. twrp-c7lte-cn)"
+        required: true
+      artifact_run:
+        description: "run id that produced the artifact"
+        required: true
+      tag:
+        description: "release tag"
+        required: true
+      title:
+        description: "release title"
+        required: false
+        default: "C7 中文 recovery"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          run-id: ${{ inputs.artifact_run }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: dl
+
+      - name: Build Odin tar.md5 + checksums
+        run: |
+          set -euo pipefail
+          ls -la dl
+          IMG=$(ls dl/*.img 2>/dev/null | head -1 || true)
+          [ -n "$IMG" ] || { echo "no .img in artifact"; exit 1; }
+          mkdir -p rel
+          cp "$IMG" rel/recovery.img
+          # Samsung Odin AP tar: ustar, 文件名必须是 recovery.img
+          ( cd rel && tar -H ustar -c recovery.img > c7-recovery-cn.tar )
+          md5sum -t rel/c7-recovery-cn.tar >> rel/c7-recovery-cn.tar
+          mv rel/c7-recovery-cn.tar rel/c7-recovery-cn.tar.md5
+          cp "$IMG" "rel/$(basename "$IMG")"
+          cd rel && sha256sum * > SHA256SUMS && cat SHA256SUMS
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" \
+              --title "${{ inputs.title }}" --notes "C7 中文 recovery（TWRP/PBRP），默认语言简体中文；语言包仅保留 en + zh_CN。刷法：Odin AP 槽选 c7-recovery-cn.tar.md5，只勾 Auto Reboot + F.Reset Time。若刷完直接进系统导致 recovery 被还原成官方，请取消 Odin 的 Auto Reboot，刷完手动三键进 recovery。"
+          gh release upload "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" rel/* --clobber
