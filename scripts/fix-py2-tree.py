@@ -92,10 +92,26 @@ def main():
         ('return any(lower <= value <= upper for (lower, upper) in ranges)',
          'return False  # py3: 跳过 py2 时代的 AID 区间校验（这里 aid/range 都是 str）'),
     ])
-    # sepolicy 工具把二进制读模式和文本写模式混用
-    for rel in ('system/sepolicy/tools/file_utils.py',
-                'system/sepolicy/tools/build_sepolicy.py'):
-        patch_text(rel, [("'rb'", "'r'"), ('"rb"', '"r"')])
+    # sepolicy 工具把「二进制读」和「文本写」混用（py3 下 bytes/str 不能混）
+    # 文件名/位置在不同分支里不一样，这里按内容特征去找：既有 writelines 又有 'rb'
+    fixed = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for fn in filenames:
+            if not fn.endswith('.py'):
+                continue
+            fp = os.path.join(dirpath, fn)
+            try:
+                if os.path.getsize(fp) > MAX_SIZE:
+                    continue
+                src = open(fp, 'rb').read()
+            except OSError:
+                continue
+            if b'writelines' in src and (b"'rb'" in src or b'"rb"' in src):
+                patch_text(os.path.relpath(fp, root),
+                           [("'rb'", "'r'"), ('"rb"', '"r"')])
+                fixed += 1
+    print('   字节模式补丁:', fixed, '个文件')
 
     print('== 3. 自检 ==')
     for rel in ('build/make/tools/post_process_props.py',
