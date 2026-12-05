@@ -14,6 +14,9 @@ import subprocess
 import sys
 
 SKIP_DIRS = {'out', '.repo', '.git', 'prebuilts', 'out2', '.ccache'}
+# 这些目录里是 vendored 的解释器源码（cpython2 的标准库），转成 py3 会砸掉工具链
+SKIP_PATH_PARTS = ('/external/python/cpython2/', '/external/python/cpython3/',
+                   '/external/python/cpython/')
 MAX_SIZE = 200 * 1024
 
 # 语法合法、但只有在某些代码路径上才会炸的 py2 专有 API
@@ -24,6 +27,10 @@ NEED = (
 )
 
 
+def skipped(fp):
+    return any(part in fp for part in SKIP_PATH_PARTS)
+
+
 def find_py2_files(root):
     bad = []
     for dirpath, dirnames, filenames in os.walk(root):
@@ -32,6 +39,8 @@ def find_py2_files(root):
             if not fn.endswith('.py'):
                 continue
             fp = os.path.join(dirpath, fn)
+            if skipped(fp):
+                continue
             try:
                 if os.path.getsize(fp) > MAX_SIZE:
                     continue
@@ -61,13 +70,14 @@ def patch_text(rel, pairs):
     if not os.path.exists(rel):
         print('  [skip] 文件不存在:', rel)
         return
-    src = open(rel).read()
+    src = open(rel, 'rb').read()
     out = src
     for old, new in pairs:
-        if old in out:
-            out = out.replace(old, new)
+        ob, nb = old.encode(), new.encode()
+        if ob in out:
+            out = out.replace(ob, nb)
     if out != src:
-        open(rel, 'w').write(out)
+        open(rel, 'wb').write(out)
         print('  [patch]', rel)
     else:
         print('  [ok] 无需改动:', rel)
@@ -101,6 +111,8 @@ def main():
             if not fn.endswith('.py'):
                 continue
             fp = os.path.join(dirpath, fn)
+            if skipped(fp):
+                continue
             try:
                 if os.path.getsize(fp) > MAX_SIZE:
                     continue
