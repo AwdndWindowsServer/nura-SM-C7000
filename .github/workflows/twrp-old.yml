@@ -91,20 +91,46 @@ jobs:
           grep -nE 'TW_DEFAULT_LANGUAGE|TW_EXTRA_LANGUAGES|TW_THEME|TARGET_PREBUILT_KERNEL' \
                ~/twrp9/device/samsung/c7lte/BoardConfig.mk
 
-      - name: 兼容 Python 3（twrp-9.0 的构建脚本还是 Python 2 语法）
+      - name: 全树 Python 2 → 3（twrp-9.0 是 py2 时代的代码，Ubuntu 22.04 只有 py3）
         run: |
           cd ~/twrp9
-          for d in build/make/tools build/tools; do
-            [ -d "$d" ] || continue
-            python3 -m lib2to3 -w -n "$d" > /tmp/2to3.log 2>&1 || true
-            echo "== $d 转换: $(grep -c RefactoringTool /tmp/2to3.log || echo 0) 个文件"
-          done
-          for f in $(grep -rlE '^[[:space:]]*print [^(]' build/make/tools build/tools 2>/dev/null || true); do
-            sed -i -E 's/^([[:space:]]*)print (.*)$/\1print(\2)/' "$f"
-            echo "  修 print: $f"
-          done
-          python3 -c "import py_compile,sys;[py_compile.compile(f,doraise=True) for f in sys.argv[1:]]" \
-            build/make/tools/check_radio_versions.py && echo "check_radio_versions.py 语法 OK"
+          cat > /tmp/fixpy.py <<'PYEOF'
+          import os, subprocess, sys
+          root = os.getcwd()
+          skip = {'out', '.repo', '.git', 'prebuilts', 'out2'}
+          bad = []
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if d not in skip]
+              for fn in filenames:
+                  if not fn.endswith('.py'):
+                      continue
+                  fp = os.path.join(dirpath, fn)
+                  try:
+                      if os.path.getsize(fp) > 200000:
+                          continue
+                      src = open(fp, 'rb').read()
+                  except OSError:
+                      continue
+                  try:
+                      compile(src, fp, 'exec')
+                  except SyntaxError:
+                      bad.append(fp)
+                  except Exception:
+                      pass
+          print('py2 语法文件数:', len(bad))
+          ok = 0
+          for fp in bad:
+              r = subprocess.run([sys.executable, '-m', 'lib2to3', '-w', '-n', fp],
+                                 capture_output=True)
+              if r.returncode == 0:
+                  ok += 1
+                  print('  转换', os.path.relpath(fp, root))
+              else:
+                  print('  失败', os.path.relpath(fp, root))
+          print('转换完成:', ok, '/', len(bad))
+          PYEOF
+          python3 /tmp/fixpy.py
+          python3 -c "import py_compile;py_compile.compile('external/clang/clang-version-inc.py',doraise=True)" && echo "clang-version-inc.py 语法 OK"
 
       - name: 只保留 en + zh_CN 语言包
         run: |
