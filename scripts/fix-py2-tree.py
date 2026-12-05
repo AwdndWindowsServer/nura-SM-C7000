@@ -107,7 +107,7 @@ def main():
                 src = open(fp, 'rb').read()
             except OSError:
                 continue
-            if b'writelines' in src and (b"'rb'" in src or b'"wb"' in src):
+            if b'writelines' in src or b'NamedTemporaryFile' in src or b'TemporaryFile' in src:
                 # py2 里 str 就是 bytes，open('wb') / NamedTemporaryFile() 都能塞字符串；
                 # py3 下必须统一成文本模式
                 patch_text(os.path.relpath(fp, root), [
