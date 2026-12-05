@@ -158,6 +158,16 @@ jobs:
           PYEOF
           python3 /tmp/semfix.py
 
+      - name: 给 py2 时代的 soong 主机工具造一个 python2.7 shim
+        run: |
+          # soong 生成的 py2_binary_host 存根会 assert "python2.7" 可执行文件存在；
+          # 源码树已经被 lib2to3 转成 py3，所以这里直接把 python2.7 指向 python3。
+          PY3=$(command -v python3)
+          sudo ln -sf "$PY3" /usr/local/bin/python2.7
+          sudo ln -sf "$PY3" /usr/local/bin/python2
+          which python2.7 python2
+          python2.7 -V
+
       - name: 只保留 en + zh_CN 语言包
         run: |
           cd ~/twrp9
