@@ -107,9 +107,15 @@ def main():
                 src = open(fp, 'rb').read()
             except OSError:
                 continue
-            if b'writelines' in src and (b"'rb'" in src or b'"rb"' in src):
-                patch_text(os.path.relpath(fp, root),
-                           [("'rb'", "'r'"), ('"rb"', '"r"')])
+            if b'writelines' in src and (b"'rb'" in src or b'"wb"' in src):
+                # py2 里 str 就是 bytes，open('wb') / NamedTemporaryFile() 都能塞字符串；
+                # py3 下必须统一成文本模式
+                patch_text(os.path.relpath(fp, root), [
+                    ("'rb'", "'r'"), ('"rb"', '"r"'),
+                    ("'wb'", "'w'"), ('"wb"', '"w"'),
+                    ('NamedTemporaryFile()', "NamedTemporaryFile(mode='w+')"),
+                    ('TemporaryFile()', "TemporaryFile(mode='w+')"),
+                ])
                 fixed += 1
     print('   字节模式补丁:', fixed, '个文件')
 
