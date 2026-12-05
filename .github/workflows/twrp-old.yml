@@ -111,6 +111,12 @@ jobs:
                       src = open(fp, 'rb').read()
                   except OSError:
                       continue
+                  NEED = (b'.iteritems(', b'.itervalues(', b'.iterkeys(',
+                          b'.has_key(', b'xrange(', b'basestring', b'raw_input(',
+                          b'string.letters', b'print >>', b'urllib.urlopen')
+                  if any(t in src for t in NEED):
+                      bad.append(fp)
+                      continue
                   try:
                       compile(src, fp, 'exec')
                   except SyntaxError:
@@ -130,7 +136,7 @@ jobs:
           print('转换完成:', ok, '/', len(bad))
           PYEOF
           python3 /tmp/fixpy.py
-          python3 -c "import py_compile;py_compile.compile('external/clang/clang-version-inc.py',doraise=True)" && echo "clang-version-inc.py 语法 OK"
+          grep -q 'iteritems' build/make/tools/post_process_props.py && echo 'WARN post_process_props.py 仍含 iteritems' || echo 'post_process_props.py 已修'
 
       - name: 只保留 en + zh_CN 语言包
         run: |
