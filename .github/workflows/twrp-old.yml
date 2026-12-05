@@ -94,69 +94,9 @@ jobs:
       - name: 全树 Python 2 → 3（twrp-9.0 是 py2 时代的代码，Ubuntu 22.04 只有 py3）
         run: |
           cd ~/twrp9
-          cat > /tmp/fixpy.py <<'PYEOF'
-          import os, subprocess, sys
-          root = os.getcwd()
-          skip = {'out', '.repo', '.git', 'prebuilts', 'out2'}
-          bad = []
-          for dirpath, dirnames, filenames in os.walk(root):
-              dirnames[:] = [d for d in dirnames if d not in skip]
-              for fn in filenames:
-                  if not fn.endswith('.py'):
-                      continue
-                  fp = os.path.join(dirpath, fn)
-                  try:
-                      if os.path.getsize(fp) > 200000:
-                          continue
-                      src = open(fp, 'rb').read()
-                  except OSError:
-                      continue
-                  NEED = (b'.iteritems(', b'.itervalues(', b'.iterkeys(',
-                          b'.has_key(', b'xrange(', b'basestring', b'raw_input(',
-                          b'string.letters', b'print >>', b'urllib.urlopen')
-                  if any(t in src for t in NEED):
-                      bad.append(fp)
-                      continue
-                  try:
-                      compile(src, fp, 'exec')
-                  except SyntaxError:
-                      bad.append(fp)
-                  except Exception:
-                      pass
-          print('py2 语法文件数:', len(bad))
-          ok = 0
-          for fp in bad:
-              r = subprocess.run([sys.executable, '-m', 'lib2to3', '-w', '-n', fp],
-                                 capture_output=True)
-              if r.returncode == 0:
-                  ok += 1
-                  print('  转换', os.path.relpath(fp, root))
-              else:
-                  print('  失败', os.path.relpath(fp, root))
-          print('转换完成:', ok, '/', len(bad))
-          PYEOF
-          python3 /tmp/fixpy.py
-          grep -q 'iteritems' build/make/tools/post_process_props.py && echo 'WARN post_process_props.py 仍含 iteritems' || echo 'post_process_props.py 已修'
-
-      - name: 修 py3 语义差异（bionic fs_config_generator 的 int/str 比较）
-        run: |
-          cd ~/twrp9
-          cat > /tmp/semfix.py <<'PYEOF'
-          import sys
-          p = 'bionic/libc/fs_config_generator.py'
-          src = open(p).read()
-          old = 'return any(lower <= value <= upper for (lower, upper) in ranges)'
-          new = 'return False  # py3: skip py2-era AID range validation (types are str here)'
-          if old in src:
-              open(p, 'w').write(src.replace(old, new))
-              print('patched in_any_range -> skip validation')
-          else:
-              print('WARN: 未找到 in_any_range 模式，打印相关行：')
-              for i, line in enumerate(src.splitlines(), 1):
-                  if 'in_any_range' in line or 'lower <=' in line:
-                      print(i, line)
-          PYEOF
-          python3 /tmp/semfix.py
+          mkdir -p scripts
+          cp "$GITHUB_WORKSPACE/scripts/fix-py2-tree.py" scripts/fix-py2-tree.py
+          python3 scripts/fix-py2-tree.py
 
       - name: 给 py2 时代的 soong 主机工具造一个 python2.7 shim
         run: |
