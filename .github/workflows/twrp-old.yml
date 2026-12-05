@@ -138,6 +138,26 @@ jobs:
           python3 /tmp/fixpy.py
           grep -q 'iteritems' build/make/tools/post_process_props.py && echo 'WARN post_process_props.py 仍含 iteritems' || echo 'post_process_props.py 已修'
 
+      - name: 修 py3 语义差异（bionic fs_config_generator 的 int/str 比较）
+        run: |
+          cd ~/twrp9
+          cat > /tmp/semfix.py <<'PYEOF'
+          import sys
+          p = 'bionic/libc/fs_config_generator.py'
+          src = open(p).read()
+          old = 'return any(lower <= value <= upper for (lower, upper) in ranges)'
+          new = 'return any(int(lower) <= int(value) <= int(upper) for (lower, upper) in ranges)'
+          if old in src:
+              open(p, 'w').write(src.replace(old, new))
+              print('patched in_any_range -> int coercion')
+          else:
+              print('WARN: 未找到 in_any_range 模式，打印相关行：')
+              for i, line in enumerate(src.splitlines(), 1):
+                  if 'in_any_range' in line or 'lower <=' in line:
+                      print(i, line)
+          PYEOF
+          python3 /tmp/semfix.py
+
       - name: 只保留 en + zh_CN 语言包
         run: |
           cd ~/twrp9
