@@ -87,6 +87,21 @@ jobs:
           grep -nE 'TW_DEFAULT_LANGUAGE|TW_EXTRA_LANGUAGES|TW_THEME|TARGET_PREBUILT_KERNEL' \
                ~/twrp9/device/samsung/c7lte/BoardConfig.mk
 
+      - name: 兼容 Python 3（twrp-9.0 的构建脚本还是 Python 2 语法）
+        run: |
+          cd ~/twrp9
+          for d in build/make/tools build/tools; do
+            [ -d "$d" ] || continue
+            python3 -m lib2to3 -w -n "$d" > /tmp/2to3.log 2>&1 || true
+            echo "== $d 转换: $(grep -c RefactoringTool /tmp/2to3.log || echo 0) 个文件"
+          done
+          for f in $(grep -rlE '^[[:space:]]*print [^(]' build/make/tools build/tools 2>/dev/null || true); do
+            sed -i -E 's/^([[:space:]]*)print (.*)$/\1print(\2)/' "$f"
+            echo "  修 print: $f"
+          done
+          python3 -c "import py_compile,sys;[py_compile.compile(f,doraise=True) for f in sys.argv[1:]]" \
+            build/make/tools/check_radio_versions.py && echo "check_radio_versions.py 语法 OK"
+
       - name: 只保留 en + zh_CN 语言包
         run: |
           cd ~/twrp9
