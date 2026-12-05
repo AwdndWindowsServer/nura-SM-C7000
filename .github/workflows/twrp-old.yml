@@ -11,6 +11,7 @@ on:
     paths:
       - '.github/workflows/twrp-old.yml'
       - 'scripts/fix-py2-tree.py'
+      - 'scripts/fix-py2-tree-v*'
 
 concurrency:
   group: twrp-old-${{ github.ref }}
