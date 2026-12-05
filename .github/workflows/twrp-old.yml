@@ -42,10 +42,14 @@ jobs:
             python3 python-is-python3 device-tree-compiler \
             libtinfo5 libncurses5 lib32ncurses5 lib32tinfo5 || true
           sudo rm -f /usr/bin/python && sudo ln -s /usr/bin/python3 /usr/bin/python
-          if [ ! -e /usr/lib/x86_64-linux-gnu/libtinfo.so.5 ]; then
-            sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5 || true
-          fi
-          ls -l /usr/lib/x86_64-linux-gnu/libtinfo.so.* | head -5
+          # AOSP 9 的 prebuilt 工具（header-abi-dumper / clang.real）要 libtinfo.so.5 / libncurses.so.5，
+          # Ubuntu 22.04 只有 .so.6；缺哪个就把 .so.6 软链成 .so.5 顶上。
+          for n in libtinfo libncurses libncursesw; do
+            if [ ! -e "/usr/lib/x86_64-linux-gnu/$n.so.5" ] && [ -e "/usr/lib/x86_64-linux-gnu/$n.so.6" ]; then
+              sudo ln -sf "/usr/lib/x86_64-linux-gnu/$n.so.6" "/usr/lib/x86_64-linux-gnu/$n.so.5" || true
+            fi
+          done
+          ls -l /usr/lib/x86_64-linux-gnu/libtinfo.so.* /usr/lib/x86_64-linux-gnu/libncurses.so.* 2>/dev/null | head -8
 
       - name: Set up JDK 8
         uses: actions/setup-java@v4
@@ -111,6 +115,8 @@ jobs:
         run: |
           cd ~/twrp9
           export ALLOW_MISSING_DEPENDENCIES=true
+          # header-abi-dumper 需要 libncurses.so.5，直接关掉 ABI dump 更省事
+          export SKIP_ABI_CHECKS=true
           source build/envsetup.sh
           lunch omni_${DEVICE}-eng
           make -j$(nproc --all) recoveryimage
